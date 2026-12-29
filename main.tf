@@ -115,3 +115,48 @@ resource "azurerm_role_assignment" "kv_admin" {
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
+
+resource "azurerm_log_analytics_workspace" "logs" {
+  name                = "log-zerotrust-demo"
+  location            = local.location
+  resource_group_name = data.azurerm_resource_group.rg.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  daily_quota_gb      = 0.1
+  tags                = local.tags
+}
+
+resource "azurerm_monitor_diagnostic_setting" "kv_logs" {
+  name                       = "kv-to-log-analytics"
+  target_resource_id         = azurerm_key_vault.weak.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.logs.id
+
+  enabled_log {
+    category_group = "audit"
+  }
+
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# Audit-only policies: they report non-compliance but never block a deployment.
+locals {
+  audit_policies = {
+    audit-storage-public = "Storage account public access should be disallowed"
+    audit-storage-https  = "Secure transfer to storage accounts should be enabled"
+    audit-kv-deletion    = "Key vaults should have deletion protection enabled"
+  }
+}
+
+data "azurerm_policy_definition" "audit" {
+  for_each     = local.audit_policies
+  display_name = each.value
+}
+
+resource "azurerm_resource_group_policy_assignment" "audit" {
+  for_each             = local.audit_policies
+  name                 = each.key
+  resource_group_id    = data.azurerm_resource_group.rg.id
+  policy_definition_id = data.azurerm_policy_definition.audit[each.key].id
+}
