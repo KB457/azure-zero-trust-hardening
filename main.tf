@@ -45,14 +45,29 @@ resource "random_string" "suffix" {
 
 
 resource "azurerm_storage_account" "weak" {
-  name                            = "stzt${random_string.suffix.result}"
-  resource_group_name             = data.azurerm_resource_group.rg.name
-  location                        = local.location
-  account_tier                    = "Standard"
-  account_replication_type        = "LRS"
-  allow_nested_items_to_be_public = true
-  shared_access_key_enabled       = true
-  tags                            = local.tags
+  name                     = "stzt${random_string.suffix.result}"
+  resource_group_name      = data.azurerm_resource_group.rg.name
+  location                 = local.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+  tags                     = local.tags
+
+  # FIXED: no public blobs, no shared keys, HTTPS only, TLS 1.2, no public network access.
+  allow_nested_items_to_be_public = false
+  shared_access_key_enabled       = false
+  https_traffic_only_enabled      = true
+  min_tls_version                 = "TLS1_2"
+  public_network_access           = "Disabled"
+
+  sas_policy {
+    expiration_period = "01.00:00:00"
+  }
+
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+  }
 }
 
 
@@ -63,14 +78,14 @@ resource "azurerm_network_security_group" "weak" {
   tags                = local.tags
 
   security_rule {
-    name                       = "allow-ssh-any"
+    name                       = "deny-ssh-from-internet"
     priority                   = 100
     direction                  = "Inbound"
-    access                     = "Allow"
+    access                     = "Deny"
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "22"
-    source_address_prefix      = "*"
+    source_address_prefix      = "Internet"
     destination_address_prefix = "*"
   }
 }
@@ -82,13 +97,21 @@ resource "azurerm_key_vault" "weak" {
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   soft_delete_retention_days = 7
-  purge_protection_enabled   = false
-  rbac_authorization_enabled = false
+  purge_protection_enabled   = true
+  rbac_authorization_enabled = true
   tags                       = local.tags
 
-  access_policy {
-    tenant_id          = data.azurerm_client_config.current.tenant_id
-    object_id          = data.azurerm_client_config.current.object_id
-    secret_permissions = ["Get", "List", "Set", "Delete", "Purge"]
+  public_network_access_enabled = false
+
+  network_acls {
+    default_action = "Deny"
+    bypass         = "AzureServices"
   }
 }
+
+resource "azurerm_role_assignment" "kv_admin" {
+  scope                = azurerm_key_vault.weak.id
+  role_definition_name = "Key Vault Administrator"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
