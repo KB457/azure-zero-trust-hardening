@@ -52,13 +52,19 @@ resource "azurerm_storage_account" "weak" {
   account_replication_type = "LRS"
   tags                     = local.tags
 
-  # FIXED: no public blobs, no shared keys, HTTPS only, TLS 1.2, no public network access.
   allow_nested_items_to_be_public = false
   shared_access_key_enabled       = false
   https_traffic_only_enabled      = true
   min_tls_version                 = "TLS1_2"
   public_network_access           = "Disabled"
 
+
+  #checkov:skip=CKV_AZURE_33:Queue service is not used, and its logging needs shared keys which are disabled.
+  #checkov:skip=CKV_AZURE_59:Public network access is Disabled using the newer public_network_access setting.
+  #checkov:skip=CKV_AZURE_206:LRS is enough for a short-lived demo.
+  #checkov:skip=CKV2_AZURE_1:Customer-managed keys are out of scope for this demo.
+  #checkov:skip=CKV2_AZURE_33:Private endpoints are billed hourly, so they are skipped.
+  
   sas_policy {
     expiration_period = "01.00:00:00"
   }
@@ -103,6 +109,8 @@ resource "azurerm_key_vault" "weak" {
 
   public_network_access_enabled = false
 
+  #checkov:skip=CKV2_AZURE_32:Private endpoints are billed hourly, so they are skipped.
+
   network_acls {
     default_action = "Deny"
     bypass         = "AzureServices"
@@ -140,7 +148,7 @@ resource "azurerm_monitor_diagnostic_setting" "kv_logs" {
   }
 }
 
-# Audit-only policies: they report non-compliance but never block a deployment.
+
 locals {
   audit_policies = {
     audit-storage-public = "Storage account public access should be disallowed"
