@@ -64,7 +64,7 @@ resource "azurerm_storage_account" "weak" {
   #checkov:skip=CKV_AZURE_206:LRS is enough for a short-lived demo.
   #checkov:skip=CKV2_AZURE_1:Customer-managed keys are out of scope for this demo.
   #checkov:skip=CKV2_AZURE_33:Private endpoints are billed hourly, so they are skipped.
-  
+
   sas_policy {
     expiration_period = "01.00:00:00"
   }
@@ -167,4 +167,14 @@ resource "azurerm_resource_group_policy_assignment" "audit" {
   name                 = each.key
   resource_group_id    = data.azurerm_resource_group.rg.id
   policy_definition_id = data.azurerm_policy_definition.audit[each.key].id
+}
+
+# Deny: blocks any storage account that allows public blob access.
+resource "azurerm_resource_group_policy_assignment" "deny_public_blob" {
+  name                 = "deny-storage-public"
+  resource_group_id    = data.azurerm_resource_group.rg.id
+  policy_definition_id = data.azurerm_policy_definition.audit["audit-storage-public"].id
+  parameters = jsonencode({
+    effect = { value = "Deny" }
+  })
 }
